@@ -222,33 +222,11 @@ class OrganizeTests(KurapikaTestCase):
         broken = [b["link"] for b in self.run_cli("organize-report")["broken_links"]]
         self.assertEqual(broken, ["prs/2/report"])
 
-
-class HookTests(KurapikaTestCase):
-    def hook_output(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(kurapika.main(["hook", "session-start"]), 0)
-        return out.getvalue()
-
-    def test_hook_lists_active_topics_with_summary_and_now(self):
+    def test_report_runs_mechanical_cleanup_first(self):
         self.run_cli("topic", "new", "--title", "auth")
-        self.run_cli("note", "auth", "oneline", stdin="社内 API の認証方式を決める")
-        self.run_cli("note", "auth", "now", stdin="リフレッシュ方式を調査中")
-        self.run_cli("topic", "new", "--title", "old")
-        self.run_cli("topic", "status", "old", "done")
-        output = self.hook_output()
-        self.assertIn("進行中のトピック（1件）", output)
-        self.assertIn("社内 API の認証方式を決める ｜ リフレッシュ方式を調査中", output)
-        self.assertNotIn("- old", output)
-
-    def test_hook_when_unconfigured(self):
-        (self.config / "config.json").unlink()
-        self.assertIn("/obsidian-init", self.hook_output())
-
-    def test_hook_nudges_organize_after_interval(self):
-        self.run_cli("topic", "new", "--title", "auth")
-        kurapika.save_state(last_organize="2000-01-01T00:00:00+00:00")
-        self.assertIn("前回の整理から", self.hook_output())
+        (self.vault / "auth" / "summary.md.bak").write_text("old", encoding="utf-8")
+        self.assertEqual(self.run_cli("organize-report")["cleaned"], ["auth/summary.md.bak"])
+        self.assertEqual(self.run_cli("organize-report")["cleaned"], [])
 
 
 class EnglishTests(KurapikaTestCase):

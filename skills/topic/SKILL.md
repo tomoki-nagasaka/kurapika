@@ -22,8 +22,7 @@ print JSON. If a command fails with `not_configured`, ask the user to run
 
 ## 1. Pick the topic
 
-- The SessionStart hook already put the list of active topics in your context.
-  Run `kurapika topic list` if you need it again.
+- Run `kurapika topic list` to see the active topics.
 - If the work clearly belongs to one of them, use it silently.
 - If it's ambiguous, ask which one (show 2-3 candidates).
 - If it's new, propose a short title (Japanese is fine) and **ask before creating**:

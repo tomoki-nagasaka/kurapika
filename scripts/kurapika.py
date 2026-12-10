@@ -39,8 +39,6 @@ KNOWLEDGE_DIR = "knowledge"
 SUMMARY_NAME = "summary.md"
 
 STALE_DAYS = 30
-ORGANIZE_INTERVAL_DAYS = 7
-HOOK_TOPIC_LIMIT = 15
 LONG_SECTION_LINES = 40
 
 # Section key -> heading text per language. Headings in either language are
@@ -68,14 +66,6 @@ MESSAGES = {
     "ja": {
         "not_configured": "Vault が未設定です。/obsidian-init で設定してください。",
         "vault_missing": "Vault が見つかりません: {path}",
-        "topics_header": "進行中のトピック（{n}件）:",
-        "no_topics": "進行中のトピックはありません。",
-        "more": "…他 {n} 件",
-        "cleaned": "片付け: 不要なファイル・空フォルダを {n} 件削除しました。",
-        "index_conflict": "Vault の index.md は kurapika が作ったものではないため、更新していません。",
-        "stale": "{days}日以上更新のないトピックが {n} 件あります。organize スキルで整理できます。",
-        "organize_due": "前回の整理から{days}日以上経っています。organize スキルで整理できます。",
-        "detail_hint": "詳細: kurapika topic show <トピック名>",
         "index_title": "トピック一覧",
         "index_note": "自動生成ファイルです。手で編集しないでください。",
         "index_topics": "トピック",
@@ -90,14 +80,6 @@ MESSAGES = {
     "en": {
         "not_configured": "Vault is not configured. Run /obsidian-init to set it up.",
         "vault_missing": "Vault path not found: {path}",
-        "topics_header": "Active topics ({n}):",
-        "no_topics": "No active topics.",
-        "more": "...and {n} more",
-        "cleaned": "Cleanup: removed {n} leftover file(s)/empty folder(s).",
-        "index_conflict": "The Vault's index.md was not created by kurapika, so it was left untouched.",
-        "stale": "{n} topic(s) have not been updated for {days}+ days. The organize skill can tidy them up.",
-        "organize_due": "It has been {days}+ days since the last tidy-up. The organize skill can tidy things up.",
-        "detail_hint": "Details: kurapika topic show <topic>",
         "index_title": "Topics",
         "index_note": "Auto-generated. Do not edit by hand.",
         "index_topics": "Topics",
@@ -149,7 +131,7 @@ def days_since(iso_date: str) -> int:
     return (datetime.date.today() - then).days
 
 
-# ---------- config / state ----------
+# ---------- config ----------
 
 def config_dir() -> Path:
     override = os.environ.get("KURAPIKA_CONFIG_DIR")
@@ -190,16 +172,6 @@ def save_config(**changes) -> dict:
     payload["updated"] = now_iso()
     _write_json(config_dir() / "config.json", payload)
     return payload
-
-
-def load_state() -> dict:
-    return _read_json(config_dir() / "state.json") or {}
-
-
-def save_state(**changes):
-    state = load_state()
-    state.update(changes)
-    _write_json(config_dir() / "state.json", state)
 
 
 class Ctx:
@@ -770,8 +742,6 @@ def cmd_init(args):
     elif not path.is_dir():
         raise KurapikaError("not_a_directory", f"Not a directory: {path}")
     cfg = save_config(vault_root=str(path), lang=args.lang)
-    if "last_organize" not in load_state():
-        save_state(last_organize=now_iso())
     return emit(
         {
             "vault_root": str(path),
@@ -790,60 +760,6 @@ def cmd_config_lang(args):
     if not load_config():
         raise KurapikaError("not_configured", MESSAGES[DEFAULT_LANG]["not_configured"])
     return emit(save_config(lang=args.lang))
-
-
-# ---------- commands: hook ----------
-
-def session_start_lines(ctx: Ctx) -> list:
-    lines = []
-    with vault_lock() as acquired:
-        cleanup = run_cleanup(ctx) if acquired else {"removed": [], "index": "skipped"}
-    topics = [t for t in list_topics(ctx) if t["status"] != "done"]
-
-    if topics:
-        lines.append(ctx.msg("topics_header", n=len(topics)))
-        for t in topics[:HOOK_TOPIC_LIMIT]:
-            label = t["title"] if t["title"] == t["name"] else f"{t['title']} [{t['name']}]"
-            line = f"- {label}（{t['status_label']} / {t['updated']}）"
-            details = [shorten(first_line(t[k]), 60) for k in ("oneline", "now") if first_line(t[k])]
-            lines.append(line + (": " + " ｜ ".join(details) if details else ""))
-        if len(topics) > HOOK_TOPIC_LIMIT:
-            lines.append(ctx.msg("more", n=len(topics) - HOOK_TOPIC_LIMIT))
-        lines.append(ctx.msg("detail_hint"))
-    else:
-        lines.append(ctx.msg("no_topics"))
-
-    if cleanup["removed"]:
-        lines.append(ctx.msg("cleaned", n=len(cleanup["removed"])))
-    if cleanup["index"] == "conflict":
-        lines.append(ctx.msg("index_conflict"))
-
-    stale = [t for t in topics if days_since(t["updated"]) >= STALE_DAYS]
-    if stale:
-        lines.append(ctx.msg("stale", n=len(stale), days=STALE_DAYS))
-    last = load_state().get("last_organize")
-    if not last:
-        save_state(last_organize=now_iso())
-    elif topics and not stale and days_since(last) >= ORGANIZE_INTERVAL_DAYS:
-        lines.append(ctx.msg("organize_due", days=ORGANIZE_INTERVAL_DAYS))
-    return ["[kurapika] " + line if not line.startswith("- ") else line for line in lines]
-
-
-def cmd_hook_session_start(args):
-    # SessionStart must never block or break a session.
-    try:
-        cfg = load_config()
-        if not cfg:
-            print("[kurapika] " + MESSAGES[DEFAULT_LANG]["not_configured"])
-            return 0
-        root = Path(cfg["vault_root"])
-        if not root.is_dir():
-            print("[kurapika] " + MESSAGES[cfg["lang"]]["vault_missing"].format(path=root))
-            return 0
-        print("\n".join(session_start_lines(Ctx(root, cfg["lang"]))))
-    except Exception:
-        pass
-    return 0
 
 
 # ---------- commands: topic ----------
@@ -1066,8 +982,10 @@ def cmd_search(args):
 
 def cmd_organize_report(args):
     ctx = require_ctx()
+    with locked():
+        cleaned = run_cleanup(ctx)["removed"]
     report = organize_report(ctx)
-    save_state(last_organize=now_iso())
+    report["cleaned"] = cleaned
     return emit(report)
 
 
@@ -1088,9 +1006,6 @@ def build_arg_parser():
     p = config.add_parser("lang")
     p.add_argument("lang", choices=LANGS)
     p.set_defaults(func=cmd_config_lang)
-
-    hook = sub.add_parser("hook").add_subparsers(dest="hook_command", required=True)
-    hook.add_parser("session-start").set_defaults(func=cmd_hook_session_start)
 
     topic = sub.add_parser("topic").add_subparsers(dest="topic_command", required=True)
     p = topic.add_parser("new")
