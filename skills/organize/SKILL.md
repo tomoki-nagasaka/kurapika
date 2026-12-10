@@ -3,15 +3,14 @@ name: organize
 description: >-
   Tidies up the user's Obsidian Vault where judgement is needed: stale topics,
   overgrown notes, broken links, stray folders. Use it on explicit requests
-  ("Vault整理して", "散らかってないか見て", "tidy up the Vault") or when the user
-  agrees to the SessionStart hook's tidy-up suggestion. Never changes anything
-  without confirmation.
+  ("Vault整理して", "散らかってないか見て", "tidy up the Vault"). Never changes
+  anything without confirmation.
 ---
 
 # Organize skill
 
 Mechanical cleanup (leftover files, empty folders, regenerating `index.md`)
-already runs automatically in the SessionStart hook.
+runs automatically inside `kurapika organize-report`.
 This skill handles what needs a human decision.
 
 All commands use the `kurapika` CLI and print JSON. If one fails with
@@ -19,7 +18,7 @@ All commands use the `kurapika` CLI and print JSON. If one fails with
 
 ## Steps
 
-1. Run `kurapika organize-report` (this also resets the "time to tidy up" timer).
+1. Run `kurapika organize-report`. If `cleaned` is not empty, report the count in one line.
 2. Turn the report into a short numbered proposal list, one action per item:
 
    | Report key                | Proposal                                                                                             |

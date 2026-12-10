@@ -15,8 +15,8 @@ All commands use the `kurapika` CLI and print JSON. If one fails with
 ## Steps
 
 1. Find the topic.
-   - If the question clearly names an active topic (the SessionStart hook listed
-     them), go straight to step 2.
+   - If the question clearly names an active topic (exact name or title), go
+     straight to step 2.
    - Otherwise run `kurapika search "<keywords>"` (space-separated terms; try 1-2
      alternative wordings if nothing comes back). It searches topics and
      `knowledge/` (closed topics) and returns paths, snippets and `uri`s.

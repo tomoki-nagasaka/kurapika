@@ -37,9 +37,8 @@ answers "what was that again?" with a summary, history and links.
 | 課題 / Issues                   | issue skill    | link list, automatic                   |
 | 経緯 / History                  | all of them    | append, dated; replaced values go here |
 
-- **Session start:** the hook runs the mechanical cleanup and gives Claude the
-  list of active topics (one line each: summary and current status), so it knows
-  the context before you say anything.
+- **No session-start output:** nothing is added to Claude's context until a
+  skill runs; skills look topics up with `kurapika topic list` / `search` when needed.
 - **While working:** additions and updates to `summary.md` are written without
   asking (you get a one-line report). Creating a topic, an ADR or an issue is
   always confirmed first.
@@ -50,7 +49,7 @@ answers "what was that again?" with a summary, history and links.
   and deletes the folder.
 - **Staying tidy:** only files people read are kept. No `.bak` files, the lock
   file lives in `~/.config/kurapika/`, and empty folders inside topics and
-  `knowledge/` are removed at session start.
+  `knowledge/` are removed when `organize-report` runs.
 
 kurapika only manages its topic folders, `knowledge/` and `index.md`. It never
 touches your other notes and won't overwrite an `index.md` it didn't create.
@@ -99,17 +98,15 @@ manual only.
 | `adr`           | a decision is reached ("〜に決めた", "ADRにして")                              | creates an ADR after confirmation, links it from `summary.md`            |
 | `issue`         | explicit request only ("issue作成", "ADRをissueに分解して")                    | creates issues, standalone or broken down from an ADR                    |
 | `recall`        | "あれなんだっけ", "〇〇どうなってたっけ"                                      | summary, status, latest history and links                                |
-| `organize`      | explicit request, or after the session-start suggestion                     | proposes fixes for stale topics, long notes, broken links; applies on OK |
+| `organize`      | explicit request ("Vault整理して")                                           | proposes fixes for stale topics, long notes, broken links; applies on OK |
 | `topic-close`   | "このトピック閉じて", or agreeing to a close suggestion                        | digests the topic into `knowledge/` and deletes its folder, after confirmation |
 
-Mechanical upkeep runs automatically in the SessionStart hook. It also suggests the
-organize skill when a topic has had no updates for 30+ days, or otherwise when there
-are active topics and it has been 7+ days since the last tidy-up.
+Mechanical upkeep (leftover files, empty folders, `index.md`) runs at the start of
+`organize-report`; `index.md` is also rewritten whenever a topic changes.
 
 ## CLI (`kurapika`)
 
-Skills call `kurapika` (`bin/kurapika`, on PATH inside Claude Code);
-the hook runs `scripts/kurapika.py` directly. Output is JSON;
+Skills call `kurapika` (`bin/kurapika`, on PATH inside Claude Code). Output is JSON;
 errors go to stderr as `{"error": ..., "message": ...}` with exit code 1.
 
 | Command                                                   | Does                                                              |
@@ -125,8 +122,7 @@ errors go to stderr as `{"error": ..., "message": ...}` with exit code 1.
 | `adr new --topic T --title A`                             | creates the next ADR and links it                                 |
 | `issue new --topic T --title I [--adr-ref F]`             | creates the next issue and links it                               |
 | `search QUERY`                                            | multi-word search over topics and `knowledge/` (top 10, with snippets) |
-| `organize-report`                                         | report for the organize skill                                     |
-| `hook session-start`                                      | mechanical cleanup + `index.md` + active topic list (the hook)    |
+| `organize-report`                                         | mechanical cleanup, then the report for the organize skill        |
 
 Topics are matched by exact folder name, then exact title. Only the read-only
 `topic show` also accepts a unique partial match (`kurapika topic show 認証`);
